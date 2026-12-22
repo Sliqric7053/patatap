@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Patatap | Sound Studio</title><link rel="stylesheet" href="./suite.css"><link rel="stylesheet" href="./studio.css"><script defer src="./local-ai.js"></script><script defer src="./studio.js"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Patatap | Sound Studio</title><link rel="icon" type="image/svg+xml" href="./assets/favicon.svg"><link rel="stylesheet" href="./suite.css"><link rel="stylesheet" href="./studio.css"><script defer src="./local-ai.js"></script><script defer src="./pattern-ai.js"></script><script defer src="./studio.js"></script></head>
 <body class="suite patatap"><div class="suite-shell"><header class="suite-header"><strong>◈ &nbsp; SOUND STUDIO</strong><span class="suite-chip">LOCAL AUDIO · NO ACCOUNT</span></header>
 <main><div class="hero"><p class="eyebrow">01 / PERFORMANCE</p><h1>Patatap</h1><p>A small audiovisual instrument. Each letter pairs a local sound with a color.</p></div>
 <div class="studio-layout"><section class="suite-panel instrument" aria-labelledby="pad-title"><div class="panel-top"><div><p class="eyebrow">INSTRUMENT</p><h2 id="pad-title">Sound keys</h2></div><div class="actions"><button id="performance" class="suite-button" type="button" aria-pressed="false">Performance view</button><button id="stop" class="suite-button" type="button">Stop sound</button></div></div>
@@ -11,6 +11,6 @@
 <label class="tempo">Tempo <output id="rate-label" for="rate">120 BPM</output><input id="rate" type="range" min="60" max="180" value="120"></label>
 <button id="play" class="suite-button suite-button--primary" disabled>Play sequence</button>
 <details class="suite-ai"><summary>On-device AI pattern</summary><p class="suite-status">Optional. Chrome may prepare or download a model when you check support. The check does not send your prompt. A separate button starts generation. No remote AI fallback.</p>
-<label for="prompt">Describe a pattern</label><textarea id="prompt" rows="2" maxlength="240" placeholder="Soft tones and a bright finish"></textarea>
+<label for="prompt">Describe a rhythm or sound pattern</label><textarea id="prompt" rows="2" maxlength="240" placeholder="Fast deep drum, or soft pulsing tones"></textarea>
 <div class="actions"><button id="check-ai" class="suite-button" disabled>Check local AI</button><button id="generate" class="suite-button" disabled>Generate</button><button id="cancel" class="suite-button" disabled>Cancel</button></div><p id="ai-preview" aria-label="Generated pad keys" hidden></p><button id="apply" class="suite-button" disabled hidden>Use this pattern</button><p id="ai-status" role="status" class="suite-status">No AI check has been started.</p>
 </details></section></div></main></div></body></html>

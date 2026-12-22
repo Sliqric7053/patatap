@@ -36,7 +36,7 @@
     if (text.length > limit) throw new RangeError(label + ' exceeds ' + limit + ' characters.');
     return text;
   }
-  async function run(input, {language = 'en', signal, onProgress, systemPrompt} = {}) {
+  async function run(input, {language = 'en', signal, onProgress, onGenerating, systemPrompt, responseConstraint} = {}) {
     if (signal?.aborted) throw abortError();
     bounded(input, MAX_INPUT, 'Local AI input');
     const config = options(language);
@@ -70,7 +70,10 @@
       });
       await race(startup);
       if (signal?.aborted) throw abortError();
-      const output = await race(session.prompt(input, {signal}));
+      try { onGenerating?.(); } catch { /* Optional display callback. */ }
+      const promptOptions = {signal};
+      if (responseConstraint !== undefined) promptOptions.responseConstraint = responseConstraint;
+      const output = await race(session.prompt(input, promptOptions));
       if (signal?.aborted) throw abortError();
       return bounded(output, MAX_OUTPUT, 'Local AI response').trim();
     } finally {
