@@ -10,7 +10,7 @@
 <ol id="steps" aria-label="Sequence preview"></ol><p id="sequence-status" role="status" class="suite-status">No steps yet.</p>
 <label class="tempo">Tempo <output id="rate-label" for="rate">120 BPM</output><input id="rate" type="range" min="60" max="180" value="120"></label>
 <button id="play" class="suite-button suite-button--primary" disabled>Play sequence</button>
-<details class="suite-ai"><summary>On-device AI pattern</summary><p class="suite-status">Optional. Your browser may download its model after you choose Generate. No remote AI fallback. Review the sequence before playing.</p>
+<details class="suite-ai"><summary>On-device AI pattern</summary><p class="suite-status">Optional. Chrome may prepare or download a model when you check support. The check does not send your prompt. A separate button starts generation. No remote AI fallback.</p>
 <label for="prompt">Describe a pattern</label><textarea id="prompt" rows="2" maxlength="240" placeholder="Soft tones and a bright finish"></textarea>
-<div class="actions"><button id="generate" class="suite-button" disabled>Generate</button><button id="cancel" class="suite-button" disabled>Cancel</button></div><p id="ai-preview" aria-label="Generated pad keys" hidden></p><button id="apply" class="suite-button" disabled hidden>Use this pattern</button><p id="ai-status" role="status" class="suite-status">Checking on-device support…</p>
+<div class="actions"><button id="check-ai" class="suite-button" disabled>Check local AI</button><button id="generate" class="suite-button" disabled>Generate</button><button id="cancel" class="suite-button" disabled>Cancel</button></div><p id="ai-preview" aria-label="Generated pad keys" hidden></p><button id="apply" class="suite-button" disabled hidden>Use this pattern</button><p id="ai-status" role="status" class="suite-status">No AI check has been started.</p>
 </details></section></div></main></div></body></html>

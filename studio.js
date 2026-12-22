@@ -109,8 +109,11 @@ if(el('performance')){
  toggle.onclick=()=>setPerformance(!document.body.classList.contains('performance'));
  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('performance')){setPerformance(false);toggle.focus()}});
 }
-const generate=el('generate'),cancel=el('cancel'),status=el('ai-status');
+const generate=el('generate'),cancel=el('cancel'),status=el('ai-status'),check=el('check-ai');
 let available=false;
+const apiPresent=typeof globalThis.LanguageModel?.availability==='function'&&typeof globalThis.LanguageModel?.create==='function';
+check.disabled=!apiPresent;
+status.textContent=apiPresent?'Check local AI when you want to use it.':'Local AI is not supported here. Pads, presets and capture still work.';
 function clearCandidate(){
  candidate=[];el('ai-preview').hidden=true;el('apply').hidden=true;el('apply').disabled=true;
 }
@@ -120,14 +123,21 @@ el('apply').onclick=()=>{
  sequence=[...candidate];clearCandidate();render();el('play').focus();
  status.textContent='Pattern applied. Choose Play sequence when ready.';
 };
-LocalAI.availability({language:'en'}).then(state=>{
- available=state!=='unavailable';generate.disabled=!available;
- status.textContent=state==='available'?'Ready on this device.':available?'A model download may be needed. Generate only if you want to proceed.':'Local AI not ready or not supported here. Pads, presets and capture still work.'
-});
+check.onclick=async()=>{
+ if(!apiPresent||check.disabled||controller)return;
+ available=false;check.disabled=true;generate.disabled=true;generate.textContent='Generate';status.textContent='Checking on-device support…';
+ const state=await LocalAI.availability({language:'en'});
+ check.disabled=false;check.textContent='Check again';
+ available=state==='available'||state==='downloadable'||state==='downloading';generate.disabled=!available;
+ generate.textContent=state==='available'||!available?'Generate':'Download & run';
+ status.textContent=state==='available'?'Ready on this device. Choose Generate to use your prompt.':
+  available?'The browser model is not ready yet. Choose Download & run to proceed.':
+  'Local AI is not ready or supported here. Check again if your browser finishes setup. Pads, presets and capture still work.';
+};
 generate.onclick=async()=>{
  if(!available||controller)return;
  const input=el('prompt').value.trim();if(!input){status.textContent='Describe a pattern first.';el('prompt').focus();return}
- clearCandidate();controller=new AbortController();generate.disabled=true;cancel.disabled=false;status.textContent='Starting on-device model…';
+ clearCandidate();controller=new AbortController();generate.disabled=true;check.disabled=true;cancel.disabled=false;status.textContent='Starting on-device model…';
  try{
   const output=await LocalAI.run(input,{language:'en',signal:controller.signal,systemPrompt:'You are a percussion pattern generator. Reply with ONLY 4 to 16 single lowercase letters separated by spaces. Allowed pad keys: '+order.join(' ')+'. Repetition allowed. No punctuation, prose or labels.',
   onProgress:n=>{status.textContent='Preparing the model: '+Math.round(n*100)+'%'}});
@@ -137,7 +147,7 @@ generate.onclick=async()=>{
   el('ai-preview').hidden=false;el('apply').hidden=false;el('apply').disabled=playing||preparing;
   status.textContent='Pattern ready. Use this pattern to replace your sequence when stopped.';
  }catch(error){status.textContent=error?.name==='AbortError'?'Cancelled. Your sequence is unchanged.':(error?.message||'Local AI could not generate a pattern.')}
- finally{controller=null;generate.disabled=!available;cancel.disabled=true}
+ finally{controller=null;generate.disabled=!available;check.disabled=!apiPresent;cancel.disabled=true}
 };
 cancel.onclick=()=>controller?.abort();
 window.addEventListener('pagehide',()=>{controller?.abort();stop()});
