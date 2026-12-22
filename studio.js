@@ -3,7 +3,7 @@ const app={"drums": false, "samples": {"q": "bubbles.mp3", "w": "clay.mp3", "e":
 const el=id=>document.getElementById(id);
 const container=el('pads'), canvas=el('scope'), ctx=canvas.getContext('2d');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-let sequence=[],capture=false,controller,ac,timer=null,pulse=0,frame=0,serial=0,latest='',playing=false;
+let sequence=[],candidate=[],capture=false,controller,ac,timer=null,pulse=0,frame=0,serial=0,latest='',playing=false;
 const buffers=new Map(), voices=new Set(), flashes=new Map(), pads=new Map();
 const label=k=>samples[k].replace(/\.[a-z]+$/,'').replace(/-/g,' ');
 for(const key of order){
@@ -76,6 +76,7 @@ function render(index=-1){
  }));
  if(previous!==undefined&&!playing)list.querySelector('[data-step="'+previous+'"]')?.focus();
  el('play').disabled=!sequence.length||playing;
+ el('apply').disabled=!candidate.length||playing;
  el('sequence-status').textContent=playing?'Playing sequence…':sequence.length?sequence.length+' step'+(sequence.length===1?'':'s')+'. Select a step to remove it.':'No steps yet.';
 }
 el('preset').onclick=()=>{stop();sequence=[...preset];render()};
@@ -88,22 +89,44 @@ el('play').onclick=()=>{
  function step(){ if(index>=snapshot.length){playing=false;timer=null;render();return}render(index);trigger(snapshot[index++]);timer=setTimeout(step,interval) }
  step();el('stop').focus();
 };
+if(el('performance')){
+ const toggle=el('performance');
+ function setPerformance(on){
+  document.body.classList.toggle('performance',on);
+  toggle.setAttribute('aria-pressed',String(on));
+  toggle.textContent=on?'Exit performance':'Performance view';
+  draw(performance.now());
+ }
+ toggle.onclick=()=>setPerformance(!document.body.classList.contains('performance'));
+ window.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('performance')){setPerformance(false);toggle.focus()}});
+}
 const generate=el('generate'),cancel=el('cancel'),status=el('ai-status');
 let available=false;
+function clearCandidate(){
+ candidate=[];el('ai-preview').hidden=true;el('apply').hidden=true;el('apply').disabled=true;
+}
+el('prompt').oninput=()=>{clearCandidate();controller?.abort()};
+el('apply').onclick=()=>{
+ if(!candidate.length||playing)return;
+ sequence=[...candidate];clearCandidate();render();el('play').focus();
+ status.textContent='Pattern applied. Choose Play sequence when ready.';
+};
 LocalAI.availability({language:'en'}).then(state=>{
  available=state!=='unavailable';generate.disabled=!available;
- status.textContent=state==='available'?'Ready on this device.':available?'A model download may be needed. Generate only if you want to proceed.':'Local AI is unavailable here. Pads, presets and capture still work.'
+ status.textContent=state==='available'?'Ready on this device.':available?'A model download may be needed. Generate only if you want to proceed.':'Local AI not ready or not supported here. Pads, presets and capture still work.'
 });
 generate.onclick=async()=>{
  if(!available||controller)return;
  const input=el('prompt').value.trim();if(!input){status.textContent='Describe a pattern first.';el('prompt').focus();return}
- controller=new AbortController();generate.disabled=true;cancel.disabled=false;status.textContent='Starting on-device model…';
+ clearCandidate();controller=new AbortController();generate.disabled=true;cancel.disabled=false;status.textContent='Starting on-device model…';
  try{
   const output=await LocalAI.run(input,{language:'en',signal:controller.signal,systemPrompt:'You are a percussion pattern generator. Reply with ONLY 4 to 16 single lowercase letters separated by spaces. Allowed pad keys: '+order.join(' ')+'. Repetition allowed. No punctuation, prose or labels.',
   onProgress:n=>{status.textContent='Preparing the model: '+Math.round(n*100)+'%'}});
   const steps=output.toLowerCase().trim().split(/\s+/);
   if(steps.length<4||steps.length>16||steps.some(key=>!pads.has(key)))throw new Error('The model did not return valid pad keys. Try a simpler prompt.');
-  stop();sequence=steps;render();status.textContent='Pattern ready. Preview the steps and choose Play sequence when ready.';
+  candidate=steps;el('ai-preview').textContent=steps.join(' ').toUpperCase();
+  el('ai-preview').hidden=false;el('apply').hidden=false;el('apply').disabled=playing;
+  status.textContent='Pattern ready. Use this pattern to replace your sequence when stopped.';
  }catch(error){status.textContent=error?.name==='AbortError'?'Cancelled. Your sequence is unchanged.':(error?.message||'Local AI could not generate a pattern.')}
  finally{controller=null;generate.disabled=!available;cancel.disabled=true}
 };
