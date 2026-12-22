@@ -3,9 +3,9 @@ const app={"drums": false, "samples": {"q": "bubbles.mp3", "w": "clay.mp3", "e":
 const el=id=>document.getElementById(id);
 const container=el('pads'), canvas=el('scope'), ctx=canvas.getContext('2d');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-let sequence=[],candidate=[],capture=false,controller,ac,timer=null,pulse=0,frame=0,serial=0,latest='',playing=false,preparing=false;
+let sequence=[],capture=false,ac,timer=null,frame=0,serial=0,latest='',playing=false,preparing=false,scene='orbit',effects=[];
 const buffers=new Map(), voices=new Set(), flashes=new Map(), pads=new Map();
-const label=k=>samples[k].replace(/\.[a-z]+$/,'').replace(/-/g,' ');
+const label=k=>samples[k].replace(/\.[a-z0-9]+$/,'').replace(/-/g,' ');
 for(const key of order){
  const button=document.createElement('button');button.type='button';button.className='suite-button pad';
  button.dataset.key=key;button.setAttribute('aria-label',key.toUpperCase()+' · '+label(key));
@@ -27,38 +27,51 @@ function prepare(key){
  }
  return buffers.get(key);
 }
-async function trigger(key){
- const generation=serial, button=pads.get(key);latest=key;
+function visualHit(key){
+ const button=pads.get(key);latest=key;
  clearTimeout(flashes.get(key));button.dataset.hit='true';flashes.set(key,setTimeout(()=>{delete button.dataset.hit;flashes.delete(key)},150));
  el('active').textContent=key.toUpperCase()+' / '+label(key);
- pulse=performance.now(); if(!frame)draw(pulse);
+ effects.push({key,start:performance.now()});effects=effects.slice(-16);
+ if(!frame)draw(performance.now());
+}
+function scheduleBuffer(buffer,when,level=.22){
  if(!ac)return;
- try{
-  const buffer=await prepare(key);
-  if(generation!==serial)return;
-  if(voices.size>=16){const first=voices.values().next().value;first.stop();voices.delete(first)}
-  const source=ac.createBufferSource(), gain=ac.createGain(); source.buffer=buffer;gain.gain.value=.55;
-  source.connect(gain);gain.connect(ac.destination);
-  source.onended=()=>{voices.delete(source);source.disconnect();gain.disconnect()};
-  voices.add(source);source.start();
- }catch{if(generation===serial)notice('A local sound could not load. The other pads still work.')}
+ if(voices.size>=48){const first=voices.values().next().value;try{first.stop()}catch{}voices.delete(first)}
+ const source=ac.createBufferSource(), gain=ac.createGain(); source.buffer=buffer;gain.gain.value=level;
+ source.connect(gain);gain.connect(ac.destination);
+ source.onended=()=>{voices.delete(source);source.disconnect();gain.disconnect()};
+ voices.add(source);source.start(when);
+}
+async function trigger(key){
+ const generation=serial;visualHit(key);if(!ac)return;
+ try{const buffer=await prepare(key);if(generation===serial)scheduleBuffer(buffer,ac.currentTime,.38)}
+ catch{if(generation===serial)notice('A local sound could not load. The other pads still work.')}
 }
 function draw(now){
  cancelAnimationFrame(frame);frame=0;if(!ctx)return;
  const box=canvas.getBoundingClientRect(), dpr=Math.min(devicePixelRatio||1,2);
  const w=Math.round(box.width*dpr), h=Math.round(box.height*dpr);
  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
- ctx.clearRect(0,0,w,h);if(!latest||!w||!h)return;
- const t=(now-pulse)/570;if(t>=1&&!reduced.matches)return;
- const color=colors[latest]||app.accent;
- ctx.lineWidth=2*dpr;ctx.strokeStyle=color;ctx.fillStyle=color;
- if(app.drums){
-  for(let i=0;i<32;i++){const height=(0.12+Math.abs(Math.sin(i*.68+order.indexOf(latest)))*.56)*(reduced.matches?.45:(1-t));ctx.globalAlpha=.5+height*.4;ctx.fillRect((i+.5)*w/32,h/2-height*h/2,Math.max(1,w/62),height*h)}
- }else{
-  const x=w*(.22+(order.indexOf(latest)%7)/11),y=h*.48;
-  for(let i=1;i<=3;i++){ctx.beginPath();ctx.globalAlpha=(reduced.matches?.32:Math.max(0,1-t))*(1-i*.17);ctx.arc(x,y,h*(.12+i*.07+(reduced.matches?0:t*.18)),0,Math.PI*2);ctx.stroke()}
+ ctx.clearRect(0,0,w,h);if(!w||!h)return;
+ ctx.lineWidth=dpr;ctx.strokeStyle='#63708a';ctx.globalAlpha=.12;
+ for(let i=1;i<8;i++){ctx.beginPath();ctx.moveTo(w*i/8,0);ctx.lineTo(w*i/8,h);ctx.stroke()}
+ for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(0,h*i/4);ctx.lineTo(w,h*i/4);ctx.stroke()}
+ ctx.globalAlpha=1;
+ effects=effects.filter(e=>now-e.start<950);
+ for(const {key,start} of effects){
+  const i=order.indexOf(key),t=reduced.matches?.24:Math.min(1,(now-start)/950),x=w*(.16+(i%7)*.115),y=h*(.26+(Math.floor(i/7)%4)*.16);
+  const c=colors[key]||app.accent;ctx.save();ctx.translate(x,y);ctx.strokeStyle=c;ctx.fillStyle=c;ctx.lineWidth=(1.5+2*(1-t))*dpr;ctx.globalAlpha=(1-t)*.82;
+  if(scene==='prism'){
+   for(let ring=0;ring<3;ring++){const radius=h*(.065+ring*.065+t*.20);ctx.beginPath();for(let j=0;j<=5;j++){const a=j*Math.PI*2/5+(i%5)*.4+(reduced.matches?0:t*.8);const xx=Math.cos(a)*radius,yy=Math.sin(a)*radius;j?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy)}ctx.stroke()}
+  }else if(scene==='wave'){
+   for(let r=0;r<3;r++){ctx.beginPath();for(let j=0;j<=48;j++){const xx=(j/48-.5)*w*.65,yy=Math.sin(j*.28+i+r*.8)*h*.14*(1-t);j?ctx.lineTo(xx,yy+r*h*.07):ctx.moveTo(xx,yy+r*h*.07)}ctx.stroke()}
+  }else{
+   for(let r=0;r<3;r++){ctx.beginPath();ctx.arc(0,0,h*(.05+r*.058+t*.22),0,Math.PI*2);ctx.stroke()}
+   for(let j=0;j<7;j++){const a=j*Math.PI*2/7+i;ctx.beginPath();ctx.arc(Math.cos(a)*h*(.09+t*.24),Math.sin(a)*h*(.09+t*.24),Math.max(1,2.4*dpr*(1-t)),0,Math.PI*2);ctx.fill()}
+  }
+  ctx.restore();
  }
- ctx.globalAlpha=1;if(!reduced.matches)frame=requestAnimationFrame(draw);
+ if(effects.length)frame=requestAnimationFrame(draw);
 }
 reduced.addEventListener('change',()=>draw(performance.now()));
 window.addEventListener('resize',()=>draw(performance.now()));
@@ -66,7 +79,7 @@ function stop(){
  serial++;clearTimeout(timer);timer=null;playing=false;preparing=false;
  for(const source of voices){try{source.stop()}catch{}}
  voices.clear();for(const [key,t] of flashes){clearTimeout(t);delete pads.get(key).dataset.hit}
- flashes.clear();latest='';el('active').textContent='Ready';draw(performance.now());render();
+ flashes.clear();latest='';effects=[];el('active').textContent='Ready';draw(performance.now());render();window.dispatchEvent(new Event('patatap-stop'));
 }
 function render(index=-1){
  const list=el('steps'), previous=document.activeElement?.dataset?.step;
@@ -79,7 +92,6 @@ function render(index=-1){
  }));
  if(previous!==undefined&&!playing)list.querySelector('[data-step="'+previous+'"]')?.focus();
  el('play').disabled=!sequence.length||playing||preparing;
- el('apply').disabled=!candidate.length||playing||preparing;
  el('sequence-status').textContent=preparing?'Preparing sounds…':playing?'Playing sequence…':sequence.length?sequence.length+' step'+(sequence.length===1?'':'s')+'. Select a step to remove it.':'No steps yet.';
 }
 el('preset').onclick=()=>{stop();sequence=[...preset];render()};
@@ -88,7 +100,7 @@ el('clear').onclick=()=>{stop();sequence=[];render()};
 el('rate').oninput=()=>{el('rate-label').textContent=el('rate').value+' BPM'};
 el('stop').onclick=()=>{stop();notice('Sound stopped.')};
 el('play').onclick=async()=>{
- if(!sequence.length||playing||preparing)return;unlock();if(!ac)return;
+ if(!sequence.length||playing||preparing)return;stop();unlock();if(!ac)return;
  const generation=serial,snapshot=[...sequence],interval=30000/Number(el('rate').value);
  preparing=true;render();el('stop').focus();
  try{await Promise.all([...new Set(snapshot)].map(prepare))}
@@ -109,47 +121,11 @@ if(el('performance')){
  toggle.onclick=()=>setPerformance(!document.body.classList.contains('performance'));
  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('performance')){setPerformance(false);toggle.focus()}});
 }
-const generate=el('generate'),cancel=el('cancel'),status=el('ai-status'),check=el('check-ai');
-let available=false;
-const apiPresent=typeof globalThis.LanguageModel?.availability==='function'&&typeof globalThis.LanguageModel?.create==='function';
-check.disabled=!apiPresent;
-status.textContent=apiPresent?'Check local AI when you want to use it.':'Local AI is not supported here. Pads, presets and capture still work.';
-function clearCandidate(){
- candidate=[];el('ai-preview').hidden=true;el('apply').hidden=true;el('apply').disabled=true;
-}
-el('prompt').oninput=()=>{clearCandidate();controller?.abort()};
-el('apply').onclick=()=>{
- if(!candidate.length||playing||preparing)return;
- sequence=[...candidate];clearCandidate();render();el('play').focus();
- status.textContent='Pattern applied. Choose Play sequence when ready.';
-};
-check.onclick=async()=>{
- if(!apiPresent||check.disabled||controller)return;
- available=false;check.disabled=true;generate.disabled=true;generate.textContent='Generate';status.textContent='Checking on-device support…';
- const state=await LocalAI.availability({language:'en'});
- check.disabled=false;check.textContent='Check again';
- available=state==='available'||state==='downloadable'||state==='downloading';generate.disabled=!available;
- generate.textContent=state==='available'||!available?'Generate':'Download & run';
- status.textContent=state==='available'?'Ready on this device. Choose Generate to use your prompt.':
-  available?'The browser model is not ready yet. Choose Download & run to proceed.':
-  'Local AI is not ready or supported here. Check again if your browser finishes setup. Pads, presets and capture still work.';
-};
-generate.onclick=async()=>{
- if(!available||controller)return;
- const input=el('prompt').value.trim();
- if(!PatternAI.hasDescription(input)){clearCandidate();status.textContent='Describe the rhythm using words, e.g. fast deep drum or soft pulsing tones.';el('prompt').focus();return}
- clearCandidate();controller=new AbortController();generate.disabled=true;check.disabled=true;cancel.disabled=false;status.textContent='Starting on-device model…';
- try{
-  const output=await LocalAI.run(input,{language:'en',signal:controller.signal,systemPrompt:PatternAI.systemPrompt(samples),responseConstraint:PatternAI.schema(order),
-  onProgress:n=>{status.textContent='Preparing the model: '+Math.round(n*100)+'%'},
-  onGenerating:()=>{status.textContent='Generating your pattern on this device…'}});
-  const steps=PatternAI.parse(output,order);
-  candidate=steps;el('ai-preview').textContent=steps.join(' ').toUpperCase();
-  el('ai-preview').hidden=false;el('apply').hidden=false;el('apply').disabled=playing||preparing;
-  status.textContent='Pattern ready. Use this pattern to replace your sequence when stopped.';
- }catch(error){status.textContent=error?.name==='AbortError'?'Cancelled. Your sequence is unchanged.':(error?.name==='PatternOutputError'?'Chrome returned an invalid pattern. Your sequence is unchanged. Choose Generate to retry.':'Local AI could not generate a pattern. Your sequence is unchanged. Check again or retry.')}
- finally{controller=null;generate.disabled=!available;check.disabled=!apiPresent;cancel.disabled=true}
-};
-cancel.onclick=()=>controller?.abort();
-window.addEventListener('pagehide',()=>{controller?.abort();stop()});
-render();
+window.PatatapAudio=Object.freeze({
+ samples:Object.freeze({...samples}),keys:Object.freeze([...order]),colors:Object.freeze({...colors}),
+ unlock,prepare,stop,visualHit,scheduleBuffer,
+ get context(){return ac},
+ setScene(value){scene=value;el('scene-badge').textContent=value.toUpperCase();draw(performance.now())}
+});
+window.addEventListener('pagehide',stop);
+render();draw(performance.now());
