@@ -40,10 +40,10 @@ test('create happens before await, progress is bounded, session released on succ
     assert.equal(opts.initialPrompts[0].content,'Be concise.');
     return {prompt: (input) => {assert.equal(input,'hello'); return ' Result ';}, destroy() {destroyed++;}};
   }});
-  const result = local.run('hello',{systemPrompt:'Be concise.',onProgress:n=>updates.push(n)});
+  const result = local.run('hello',{systemPrompt:'Be concise.',onProgress:n=>updates.push(n),onGenerating:()=>updates.push('generating')});
   assert.equal(started,true);
   assert.equal(await result,'Result');
-  assert.deepEqual(updates,[0,.5,1]);
+  assert.deepEqual(updates,[0,.5,1,'generating']);
   assert.equal(destroyed,1);
 });
 test('no activation, pre-aborted, or input too long never create', async () => {
@@ -126,4 +126,12 @@ test('normal readiness clears deadline immediately', async () => {
   const api = {availability() {return Promise.resolve('available');}, create() {assert.fail('unexpected create');}};
   assert.equal(await adapter(api, true, timers).availability(), 'available');
   assert.equal(timers.cleared, 1);
+});
+test('native responseConstraint is passed through to the prompt, not session creation', async () => {
+  const constraint = {type:'object',properties:{steps:{type:'array',items:{type:'string',enum:['q','w']}}},required:['steps']};
+  const local = adapter({availability(){},create(config){
+    assert.equal(config.responseConstraint,undefined);
+    return {prompt(input,opts){assert.equal(input,'fast deep drum');assert.equal(opts.responseConstraint,constraint);return '{"steps":["q","w","q","w"]}';},destroy(){}};
+  }});
+  assert.equal(await local.run('fast deep drum',{responseConstraint:constraint}),'{"steps":["q","w","q","w"]}');
 });

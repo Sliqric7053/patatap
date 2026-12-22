@@ -136,17 +136,18 @@ check.onclick=async()=>{
 };
 generate.onclick=async()=>{
  if(!available||controller)return;
- const input=el('prompt').value.trim();if(!input){status.textContent='Describe a pattern first.';el('prompt').focus();return}
+ const input=el('prompt').value.trim();
+ if(!PatternAI.hasDescription(input)){clearCandidate();status.textContent='Describe the rhythm using words, e.g. fast deep drum or soft pulsing tones.';el('prompt').focus();return}
  clearCandidate();controller=new AbortController();generate.disabled=true;check.disabled=true;cancel.disabled=false;status.textContent='Starting on-device model…';
  try{
-  const output=await LocalAI.run(input,{language:'en',signal:controller.signal,systemPrompt:'You are a percussion pattern generator. Reply with ONLY 4 to 16 single lowercase letters separated by spaces. Allowed pad keys: '+order.join(' ')+'. Repetition allowed. No punctuation, prose or labels.',
-  onProgress:n=>{status.textContent='Preparing the model: '+Math.round(n*100)+'%'}});
-  const steps=output.toLowerCase().trim().split(/\s+/);
-  if(steps.length<4||steps.length>16||steps.some(key=>!pads.has(key)))throw new Error('The model did not return valid pad keys. Try a simpler prompt.');
+  const output=await LocalAI.run(input,{language:'en',signal:controller.signal,systemPrompt:PatternAI.systemPrompt(samples),responseConstraint:PatternAI.schema(order),
+  onProgress:n=>{status.textContent='Preparing the model: '+Math.round(n*100)+'%'},
+  onGenerating:()=>{status.textContent='Generating your pattern on this device…'}});
+  const steps=PatternAI.parse(output,order);
   candidate=steps;el('ai-preview').textContent=steps.join(' ').toUpperCase();
   el('ai-preview').hidden=false;el('apply').hidden=false;el('apply').disabled=playing||preparing;
   status.textContent='Pattern ready. Use this pattern to replace your sequence when stopped.';
- }catch(error){status.textContent=error?.name==='AbortError'?'Cancelled. Your sequence is unchanged.':(error?.message||'Local AI could not generate a pattern.')}
+ }catch(error){status.textContent=error?.name==='AbortError'?'Cancelled. Your sequence is unchanged.':(error?.name==='PatternOutputError'?'Chrome returned an invalid pattern. Your sequence is unchanged. Choose Generate to retry.':'Local AI could not generate a pattern. Your sequence is unchanged. Check again or retry.')}
  finally{controller=null;generate.disabled=!available;check.disabled=!apiPresent;cancel.disabled=true}
 };
 cancel.onclick=()=>controller?.abort();
